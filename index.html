@@ -853,17 +853,11 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
     if (already.length > 0) {
       var daftar = already.map(function (item) {
         return "- Bon No. " + item.no + " (" + (item.data.ruangan || "Tanpa ruangan") + ", dicetak " + fmtWaktu(isBonPrinted(item.no, item.data)) + ")";
-      }).join("
-");
+      }).join("\\n");
       var ok = confirm(
-        "PERINGATAN VALIDASI CETAK!
-
-" +
-        already.length + " dari " + chosen.length + " bon yang dipilih SUDAH PERNAH DICETAK sebelumnya:
-" +
-        daftar + "
-
-Apakah Anda yakin tetap ingin mencetak ulang bon tersebut?"
+        "PERINGATAN VALIDASI CETAK!\\n\\n" +
+        already.length + " dari " + chosen.length + " bon yang dipilih SUDAH PERNAH DICETAK sebelumnya:\\n" +
+        daftar + "\\n\\nApakah Anda yakin tetap ingin mencetak ulang bon tersebut?"
       );
       if (!ok) return;
     }
