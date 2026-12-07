@@ -160,7 +160,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
 <header class="bar noprint">
   <div>
     <h1>Bon Barang Keluar</h1>
-    <div class="sub">Jurusan Gizi kertas F4, 2 bon berbeda per halaman</div>
+    <div class="sub">Jurusan Gizi - kertas F4, 2 bon berbeda per halaman</div>
   </div>
   <div class="grow"></div>
   <span id="syncStatus" class="sub" style="padding:4px 8px;border-radius:6px;background:var(--soft);font-weight:600">Lokal</span>
@@ -469,7 +469,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       if (!c.nama) return;
       var o = document.createElement("option");
       o.value = c.nama;
-      o.label = [c.kode, c.satuan, tracked(c) ? "saldo " + c.saldo : ""].filter(Boolean).join(" ");
+      o.label = [c.kode, c.satuan, tracked(c) ? "saldo " + c.saldo : ""].filter(Boolean).join(" - ");
       dl.appendChild(o);
     });
   }
@@ -626,8 +626,8 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       var n = h.data.rows.filter(function (r) { return r.nama.trim(); }).length;
       var div = document.createElement("div"); div.className = "item";
       var info = document.createElement("div");
-      var b = document.createElement("b"); b.textContent = "No. " + h.no + " " + h.data.tanggal;
-      var s = document.createElement("small"); s.textContent = (h.data.ruangan || "Ruangan belum diisi") + " " + n + " barang";
+      var b = document.createElement("b"); b.textContent = "No. " + h.no + " - " + h.data.tanggal;
+      var s = document.createElement("small"); s.textContent = (h.data.ruangan || "Ruangan belum diisi") + " - " + n + " barang";
       info.appendChild(b); info.appendChild(s);
       var act = document.createElement("div"); act.style.display = "flex"; act.style.gap = "6px"; act.style.flexWrap = "wrap";
       [["Atas", 0], ["Bawah", 1]].forEach(function (sl) {
@@ -817,7 +817,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       return;
     }
     var pl = planImport(res.rows);
-    p(file.name + " " + res.rows.length + " barang terbaca" + (res.tanggal ? " tanggal cetak " + res.tanggal : ""));
+    p(file.name + " - " + res.rows.length + " barang terbaca" + (res.tanggal ? " - tanggal cetak " + res.tanggal : ""));
     var g = document.createElement("div"); g.className = "imp";
     [[pl.upd.length, "saldo berubah"], [pl.add.length, "barang baru"], [pl.same, "tidak berubah"]].forEach(function (x) {
       var d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
