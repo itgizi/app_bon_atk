@@ -140,6 +140,24 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
 }
 .toast.show { opacity: 1; }
 
+/* ---- badge status cetak & dialog cetak ---- */
+.badge-print {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px;
+  border-radius: 4px; font-size: 11px; font-weight: 600;
+}
+.badge-print.yes { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+.badge-print.no { background: var(--soft); color: var(--accent); border: 1px solid var(--accent); }
+.bon-print-flag {
+  margin-left: auto; font: 600 8.5pt/1.2 system-ui, sans-serif;
+  padding: 0.6mm 2mm; border-radius: 1.2mm; background: #fef3c7; color: #92400e; border: 0.25mm solid #f59e0b;
+}
+.print-list { display: flex; flex-direction: column; max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
+.print-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.print-row:last-child { border-bottom: 0; }
+.print-row:hover { background: var(--soft); }
+.print-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+#printBatch { display: none; }
+
 /* ---- cetak: hanya kertas F4 ---- */
 @page { size: 215mm 330mm; margin: 0; }
 @media print {
@@ -147,7 +165,10 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
   .noprint, dialog, .toast { display: none !important; }
   .stage { padding: 0; display: block; }
   .scaler { zoom: 1 !important; width: 215mm; }
-  .sheet { box-shadow: none; }
+  .sheet { box-shadow: none; page-break-after: always; break-after: page; }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+  body.batch-printing #stage { display: none !important; }
+  body.batch-printing #printBatch { display: block !important; }
   .in::placeholder { color: transparent; }
   .in:hover, .in:focus, .in.warn { background: transparent; box-shadow: none; }
   .cut { border-top-color: #bbb; }
@@ -160,7 +181,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
 <header class="bar noprint">
   <div>
     <h1>Bon Barang Keluar</h1>
-    <div class="sub">Jurusan Gizi - kertas F4, 2 bon berbeda per halaman</div>
+    <div class="sub">Jurusan Gizi 路 kertas F4, 2 bon berbeda per halaman</div>
   </div>
   <div class="grow"></div>
   <span id="syncStatus" class="sub" style="padding:4px 8px;border-radius:6px;background:var(--soft);font-weight:600">Lokal</span>
@@ -193,6 +214,28 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
     <button id="btnImport">Pulihkan dari cadangan</button>
     <input type="file" id="fileImport" accept="application/json,.json" hidden>
     <span class="hint" style="margin:0">Data tersimpan di browser ini. Unduh cadangan secara berkala.</span>
+  </div>
+</dialog>
+
+<div id="printBatch"></div>
+
+<dialog id="dlgPrint">
+  <div class="dh"><h2>Pilih Bon untuk Dicetak</h2><button data-close>Tutup</button></div>
+  <div class="db">
+    <p class="hint">Pilih bon mana saja yang ingin dicetak dalam satu kali jalan (otomatis disusun 2 bon per halaman kertas F4 tanpa duplikat). Bon yang sudah pernah dicetak ditandai warna kuning.</p>
+    <div class="tools">
+      <input type="search" id="printSearch" placeholder="Cari nomor bon, tanggal, atau ruangan..." aria-label="Cari bon">
+      <button type="button" id="btnSelCurrent">Halaman Aktif</button>
+      <button type="button" id="btnSelUnprinted">Belum Dicetak</button>
+      <button type="button" id="btnSelAll">Pilih Semua</button>
+      <button type="button" id="btnSelNone">Kosongkan</button>
+    </div>
+    <div class="count" id="printCount" style="margin-bottom:8px"></div>
+    <div class="print-list" id="printList"></div>
+  </div>
+  <div class="df">
+    <button id="btnExecPrint" class="primary">Cetak Terpilih</button>
+    <span class="hint" style="margin:0">Setiap bon yang dicetak otomatis tersimpan & ditandai sudah dicetak.</span>
   </div>
 </dialog>
 
@@ -397,11 +440,12 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
         '<div>TANGGAL</div><div>:</div><div class="v">' +
           '<input class="in" data-k="tanggal" readonly style="width:auto;min-width:34mm;cursor:pointer" title="Klik untuk memilih tanggal">' +
           '<span class="datewrap noprint">' +
-            '<button type="button" class="datebtn" tabindex="-1">Pilih Tanggal</button>' +
+            '<button type="button" class="datebtn" tabindex="-1">馃搮 Pilih Tanggal</button>' +
             '<input type="date" class="datepick" id="datepick' + b + '" title="Pilih tanggal" aria-label="Pilih tanggal">' +
           '</span>' +
         '</div>' +
-        '<div>RUANGAN</div><div>:</div><div class="v">' + f("ruangan", "isi nama ruangan", "") + '</div>' +
+        '<div>RUANGAN</div><div>:</div><div class="v">' + f("ruangan", "isi nama ruangan", "") +
+          '<span class="bon-print-flag noprint" id="printFlag' + b + '" hidden></span>' + '</div>' +
       '</div>' +
       '<table class="t"><colgroup><col style="width:9mm"><col style="width:35mm"><col style="width:67mm"><col style="width:17mm"><col style="width:18mm"><col style="width:45mm"></colgroup>' +
       '<thead><tr><th>NO</th><th>KODE</th><th>NAMA BARANG</th><th>JUMLAH</th><th>SATUAN</th><th>KETERANGAN</th></tr></thead>' +
@@ -445,12 +489,37 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
     if (!m || !bulan[m[2]]) return "";
     return m[3] + "-" + bulan[m[2]] + "-" + m[1].padStart(2, "0");
   }
+  function isBonPrinted(no, bonObj) {
+    if (bonObj && bonObj.printedAt) return bonObj.printedAt;
+    var norm = String(no || "").trim();
+    if (!norm) return 0;
+    for (var i = 0; i < history.length; i++) {
+      if (String(history[i].no).trim() === norm && history[i].data && history[i].data.printedAt) {
+        return history[i].data.printedAt;
+      }
+    }
+    return 0;
+  }
+  function fmtWaktu(ts) {
+    if (!ts) return "";
+    return new Date(ts).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
   function syncDatePickers() {
     for (var b = 0; b < 2; b++) {
       var dp = $("#datepick" + b);
       if (dp && page.bons[b]) dp.value = parseTanggalToISO(page.bons[b].tanggal);
       var inp = document.querySelector('#bon' + b + ' [data-k="tanggal"]');
       if (inp) inp.style.width = Math.max(32, (inp.value.length + 1) * 2.1) + "mm";
+      var flg = $("#printFlag" + b);
+      if (flg && page.bons[b]) {
+        var pts = isBonPrinted(page.bons[b].no, page.bons[b]);
+        if (pts) {
+          flg.hidden = false;
+          flg.textContent = "Sudah dicetak (" + fmtWaktu(pts) + ")";
+        } else {
+          flg.hidden = true;
+        }
+      }
     }
   }
   function fillInputs() {
@@ -469,7 +538,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       if (!c.nama) return;
       var o = document.createElement("option");
       o.value = c.nama;
-      o.label = [c.kode, c.satuan, tracked(c) ? "saldo " + c.saldo : ""].filter(Boolean).join(" - ");
+      o.label = [c.kode, c.satuan, tracked(c) ? "saldo " + c.saldo : ""].filter(Boolean).join(" 路 ");
       dl.appendChild(o);
     });
   }
@@ -614,20 +683,237 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
     toast("Halaman baru: bon No. " + a.no + " dan " + b2.no);
     var first = document.querySelector('#bon0 [data-k="ruangan"]'); if (first) first.focus();
   }
+  function escHTML(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function staticBonHTML(o) {
+    var rows = "";
+    for (var i = 0; i < ROWS; i++) {
+      var r = (o.rows && o.rows[i]) || { kode: "", nama: "", jumlah: "", satuan: "", ket: "" };
+      var noStr = r.nama && r.nama.trim() ? String(i + 1) : "";
+      rows += '<tr><td class="n">' + noStr + '</td>' +
+        '<td><div class="out c kd">' + escHTML(r.kode) + '</div></td>' +
+        '<td><div class="out">' + escHTML(r.nama) + '</div></td>' +
+        '<td><div class="out c">' + escHTML(r.jumlah) + '</div></td>' +
+        '<td><div class="out c">' + escHTML(r.satuan) + '</div></td>' +
+        '<td><div class="out">' + escHTML(r.ket) + '</div></td></tr>';
+    }
+    return '<section class="bon">' +
+      '<div class="hd"><img class="logo" alt="Kemenkes Poltekkes Yogyakarta" src="' + LOGO + '">' +
+      '<div class="ttl">BUKTI BARANG KELUAR<br>JURUSAN GIZI</div>' +
+      '<div class="nobox"><span>No.</span><div class="out">' + escHTML(o.no) + '</div></div></div>' +
+      '<div class="info">' +
+        '<div>TANGGAL</div><div>:</div><div class="v"><div class="out">' + escHTML(o.tanggal) + '</div></div>' +
+        '<div>RUANGAN</div><div>:</div><div class="v"><div class="out">' + escHTML(o.ruangan) + '</div></div>' +
+      '</div>' +
+      '<table class="t"><colgroup><col style="width:9mm"><col style="width:35mm"><col style="width:67mm"><col style="width:17mm"><col style="width:18mm"><col style="width:45mm"></colgroup>' +
+      '<thead><tr><th>NO</th><th>KODE</th><th>NAMA BARANG</th><th>JUMLAH</th><th>SATUAN</th><th>KETERANGAN</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table>' +
+      '<div class="ft"><div>Mengetahui / Menyetujui<br>Pengelola Barang<div class="sp"></div>' +
+        '<div class="nm"><div class="out">' + escHTML(o.pengelola) + '</div></div>' +
+        '<div class="nip"><span class="p">NIP.&nbsp;</span><div class="out">' + escHTML(o.nip) + '</div></div></div>' +
+      '<div>Pemohon</div></div>' +
+      '</section>';
+  }
+  function getUniqueAllBons() {
+    var map = {}, list = [];
+    // Masukkan bon aktif di kertas saat ini yang memiliki isi
+    page.bons.forEach(function (o) {
+      if (!hasItems(o)) return;
+      var k = String(o.no || "").trim();
+      if (!k || map[k]) return;
+      map[k] = true;
+      list.push({ no: k, data: clone(o), isCurrent: true });
+    });
+    // Gabungkan dengan seluruh riwayat tanpa duplikat nomor bon
+    history.slice().sort(function (a, b) {
+      return String(b.no).localeCompare(String(a.no), "id", { numeric: true });
+    }).forEach(function (h) {
+      var k = String(h.no || "").trim();
+      if (!k || map[k]) return;
+      map[k] = true;
+      list.push({ no: k, data: clone(h.data), isCurrent: false });
+    });
+    return list;
+  }
+
+  var selectedPrintNos = {};
+  var printFilter = "";
+  function renderPrintDialog() {
+    var all = getUniqueAllBons();
+    var box = $("#printList"); box.innerHTML = "";
+    var q = printFilter.trim().toLowerCase(), shown = 0, selCount = 0;
+    all.forEach(function (item) {
+      if (selectedPrintNos[item.no]) selCount++;
+      var hay = (item.no + " " + (item.data.tanggal || "") + " " + (item.data.ruangan || "")).toLowerCase();
+      if (q && hay.indexOf(q) < 0) return;
+      shown++;
+      var row = document.createElement("label"); row.className = "print-row";
+      var cb = document.createElement("input"); cb.type = "checkbox";
+      cb.checked = !!selectedPrintNos[item.no];
+      cb.onchange = function () {
+        if (cb.checked) selectedPrintNos[item.no] = true;
+        else delete selectedPrintNos[item.no];
+        updatePrintCount();
+      };
+      var nItems = item.data.rows.filter(function (r) { return r.nama && r.nama.trim(); }).length;
+      var pts = isBonPrinted(item.no, item.data);
+      var info = document.createElement("div"); info.style.flex = "1";
+      info.innerHTML = '<b>No. ' + escHTML(item.no) + ' 路 ' + escHTML(item.data.tanggal || "-") + '</b>' +
+        (item.isCurrent ? ' <span style="font-size:11px;color:var(--accent);font-weight:600">(Aktif di layar)</span>' : '') +
+        '<small style="display:block;color:var(--muted)">' + escHTML(item.data.ruangan || "Ruangan belum diisi") + ' 路 ' + nItems + ' barang</small>';
+      var badge = document.createElement("span");
+      badge.className = "badge-print " + (pts ? "yes" : "no");
+      badge.textContent = pts ? ("Sudah dicetak 路 " + fmtWaktu(pts)) : "Belum dicetak";
+      row.appendChild(cb); row.appendChild(info); row.appendChild(badge);
+      box.appendChild(row);
+    });
+    if (!shown) box.innerHTML = '<div class="empty">Tidak ada data bon yang sesuai.</div>';
+    updatePrintCount();
+  }
+  function updatePrintCount() {
+    var totalSel = Object.keys(selectedPrintNos).length;
+    var pages = Math.ceil(totalSel / 2);
+    $("#printCount").textContent = totalSel + " bon dipilih (" + pages + " halaman F4) 路 Total " + getUniqueAllBons().length + " bon unik tersedia";
+  }
+
+  function markBonsAsPrinted(nosList) {
+    var now = Date.now();
+    var set = {}; nosList.forEach(function (n) { set[String(n).trim()] = true; });
+    page.bons.forEach(function (o) {
+      if (set[String(o.no).trim()]) o.printedAt = now;
+    });
+    history.forEach(function (h) {
+      if (set[String(h.no).trim()] && h.data) h.data.printedAt = now;
+    });
+    store(K.hist, history);
+    fillInputs();
+    persist();
+  }
+
+  var isBatchPrintMode = false;
   $("#btnNew").onclick = newPage;
   $("#btnSave").onclick = function () { savePage(false); };
-  $("#btnPrint").onclick = function () { window.print(); };
-  window.addEventListener("beforeprint", function () { savePage(true); });
+  $("#btnPrint").onclick = function () {
+    savePage(true);
+    var all = getUniqueAllBons();
+    if (!all.length) {
+      toast("Belum ada bon yang diisi atau tersimpan untuk dicetak.");
+      return;
+    }
+    selectedPrintNos = {};
+    // Default: centang bon yang sedang aktif di kertas
+    page.bons.forEach(function (o) {
+      if (hasItems(o) && o.no) selectedPrintNos[String(o.no).trim()] = true;
+    });
+    if (!Object.keys(selectedPrintNos).length && all[0]) {
+      selectedPrintNos[all[0].no] = true;
+    }
+    printFilter = "";
+    $("#printSearch").value = "";
+    renderPrintDialog();
+    $("#dlgPrint").showModal();
+  };
+
+  $("#printSearch").oninput = function (e) { printFilter = e.target.value; renderPrintDialog(); };
+  $("#btnSelCurrent").onclick = function () {
+    selectedPrintNos = {};
+    page.bons.forEach(function (o) { if (hasItems(o) && o.no) selectedPrintNos[String(o.no).trim()] = true; });
+    renderPrintDialog();
+  };
+  $("#btnSelUnprinted").onclick = function () {
+    selectedPrintNos = {};
+    getUniqueAllBons().forEach(function (item) {
+      if (!isBonPrinted(item.no, item.data)) selectedPrintNos[item.no] = true;
+    });
+    renderPrintDialog();
+  };
+  $("#btnSelAll").onclick = function () {
+    selectedPrintNos = {};
+    getUniqueAllBons().forEach(function (item) { selectedPrintNos[item.no] = true; });
+    renderPrintDialog();
+  };
+  $("#btnSelNone").onclick = function () {
+    selectedPrintNos = {};
+    renderPrintDialog();
+  };
+
+  $("#btnExecPrint").onclick = function () {
+    var all = getUniqueAllBons();
+    var chosen = all.filter(function (item) { return !!selectedPrintNos[item.no]; });
+    if (!chosen.length) {
+      toast("Pilih minimal 1 bon untuk dicetak.");
+      return;
+    }
+    // Urutkan berdasarkan nomor bon secara menaik agar rapi saat dicetak
+    chosen.sort(function (a, b) { return String(a.no).localeCompare(String(b.no), "id", { numeric: true }); });
+
+    // Validasi: cek apakah ada bon yang sudah pernah dicetak sebelumnya
+    var already = chosen.filter(function (item) { return !!isBonPrinted(item.no, item.data); });
+    if (already.length > 0) {
+      var daftar = already.map(function (item) {
+        return "- Bon No. " + item.no + " (" + (item.data.ruangan || "Tanpa ruangan") + ", dicetak " + fmtWaktu(isBonPrinted(item.no, item.data)) + ")";
+      }).join("
+");
+      var ok = confirm(
+        "PERINGATAN VALIDASI CETAK!
+
+" +
+        already.length + " dari " + chosen.length + " bon yang dipilih SUDAH PERNAH DICETAK sebelumnya:
+" +
+        daftar + "
+
+Apakah Anda yakin tetap ingin mencetak ulang bon tersebut?"
+      );
+      if (!ok) return;
+    }
+
+    // Susun layout cetak F4 (maksimal 2 bon per lembar kertas F4, tanpa duplikat)
+    var batchEl = $("#printBatch");
+    var htmlSheets = "";
+    for (var i = 0; i < chosen.length; i += 2) {
+      var topBon = staticBonHTML(chosen[i].data);
+      var botBon = chosen[i + 1] ? staticBonHTML(chosen[i + 1].data) : '<section class="bon"></section>';
+      htmlSheets += '<div class="sheet">' + topBon + '<div class="cut"></div>' + botBon + '</div>';
+    }
+    batchEl.innerHTML = htmlSheets;
+    $("#dlgPrint").close();
+
+    isBatchPrintMode = true;
+    document.body.classList.add("batch-printing");
+    var printedNos = chosen.map(function (c) { return c.no; });
+    window.print();
+    setTimeout(function () {
+      document.body.classList.remove("batch-printing");
+      batchEl.innerHTML = "";
+      isBatchPrintMode = false;
+      markBonsAsPrinted(printedNos);
+      toast(printedNos.length + " bon ditandai sudah dicetak & tersinkron.");
+    }, 300);
+  };
+
+  window.addEventListener("beforeprint", function () {
+    if (!isBatchPrintMode) {
+      savePage(true);
+      var activeNos = page.bons.filter(hasItems).map(function (o) { return o.no; });
+      if (activeNos.length) markBonsAsPrinted(activeNos);
+    }
+  });
 
   function renderHist() {
     var box = $("#histList"); box.innerHTML = "";
     if (!history.length) { box.innerHTML = '<div class="empty">Belum ada bon tersimpan.</div>'; return; }
     history.slice().sort(function (a, b) { return b.savedAt - a.savedAt; }).forEach(function (h) {
       var n = h.data.rows.filter(function (r) { return r.nama.trim(); }).length;
+      var pts = isBonPrinted(h.no, h.data);
       var div = document.createElement("div"); div.className = "item";
       var info = document.createElement("div");
-      var b = document.createElement("b"); b.textContent = "No. " + h.no + " - " + h.data.tanggal;
-      var s = document.createElement("small"); s.textContent = (h.data.ruangan || "Ruangan belum diisi") + " - " + n + " barang";
+      var b = document.createElement("b"); b.textContent = "No. " + h.no + " 路 " + h.data.tanggal + " ";
+      var badge = document.createElement("span");
+      badge.className = "badge-print " + (pts ? "yes" : "no");
+      badge.textContent = pts ? ("Sudah dicetak 路 " + fmtWaktu(pts)) : "Belum dicetak";
+      b.appendChild(badge);
+      var s = document.createElement("small"); s.textContent = (h.data.ruangan || "Ruangan belum diisi") + " 路 " + n + " barang";
       info.appendChild(b); info.appendChild(s);
       var act = document.createElement("div"); act.style.display = "flex"; act.style.gap = "6px"; act.style.flexWrap = "wrap";
       [["Atas", 0], ["Bawah", 1]].forEach(function (sl) {
@@ -817,7 +1103,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       return;
     }
     var pl = planImport(res.rows);
-    p(file.name + " - " + res.rows.length + " barang terbaca" + (res.tanggal ? " - tanggal cetak " + res.tanggal : ""));
+    p(file.name + " 路 " + res.rows.length + " barang terbaca" + (res.tanggal ? " 路 tanggal cetak " + res.tanggal : ""));
     var g = document.createElement("div"); g.className = "imp";
     [[pl.upd.length, "saldo berubah"], [pl.add.length, "barang baru"], [pl.same, "tidak berubah"]].forEach(function (x) {
       var d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
