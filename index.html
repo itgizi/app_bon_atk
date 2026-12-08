@@ -202,6 +202,8 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
 </main>
 
 <datalist id="dlBarang"></datalist>
+<datalist id="dlRuangan"></datalist>
+<datalist id="dlPemohon"></datalist>
 
 <dialog id="dlgHist">
   <div class="dh"><h2>Riwayat bon</h2><button data-close>Tutup</button></div>
@@ -280,7 +282,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
   // TEMPELKAN URL WEB APP GOOGLE APPS SCRIPT ANDA DI BAWAH INI:
   var GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbx89mICIQtKNEO7WMRALSF4OtcMFHsxo7n-KEN9i_tQggvTZBh6w3-vZetsxBtgtNBy6g/exec";
 
-  var K = { draft: "bonatk.draft", cat: "bonatk.catalog", hist: "bonatk.history", del: "bonatk.deleted", catDel: "bonatk.catDeleted", catReset: "bonatk.catResetAt" };
+  var K = { draft: "bonatk.draft", cat: "bonatk.catalog", hist: "bonatk.history", del: "bonatk.deleted", catDel: "bonatk.catDeleted", catReset: "bonatk.catResetAt", app: "bonatk.applicants", room: "bonatk.rooms" };
 
   function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function store(k, v, skipCloud) {
@@ -484,6 +486,14 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
           history = mergeHistories(history, res.history, deletedNos);
           try { localStorage.setItem(K.hist, JSON.stringify(history)); } catch (e) {}
         }
+        if (Array.isArray(res.applicants)) {
+          applicants = res.applicants.filter(function (x) { return x && x.nama; });
+          try { localStorage.setItem(K.app, JSON.stringify(applicants)); } catch (e) {}
+        }
+        if (Array.isArray(res.rooms)) {
+          rooms = res.rooms.filter(function (x) { return String(x || "").trim() !== ""; });
+          try { localStorage.setItem(K.room, JSON.stringify(rooms)); } catch (e) {}
+        }
         // Perbarui nomor bon kosong berurutan dari nomor terakhir di riwayat (001, 002, dst.)
         var assignedNos = [];
         for (var bi = 0; bi < 2; bi++) {
@@ -528,6 +538,8 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       no: no || "", tanggal: today(), ruangan: "",
       pengelola: prev ? prev.pengelola : "ARIF RISMAWAN, S.KOM",
       nip: prev ? prev.nip : "198906142020121003",
+      pemohon: "",
+      nipPemohon: "",
       rows: rows, applied: {}
     };
   }
@@ -535,6 +547,8 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
   var catalog = load(K.cat, []);
   var opt = load("bonatk.opt", { kurangi: true });
   var history = load(K.hist, []);
+  var applicants = load(K.app, []);
+  var rooms = load(K.room, []);
 
   // satu halaman F4 = 2 bon (atas dan bawah), masing-masing punya data sendiri
   var page = load(K.draft, null);
@@ -583,7 +597,8 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
             '<input type="date" class="datepick" id="datepick' + b + '" title="Pilih tanggal" aria-label="Pilih tanggal">' +
           '</span>' +
         '</div>' +
-        '<div>RUANGAN</div><div>:</div><div class="v">' + f("ruangan", "isi nama ruangan", "") +
+        '<div>RUANGAN</div><div>:</div><div class="v">' +
+          '<input class="in" list="dlRuangan" data-k="ruangan" placeholder="pilih atau ketik ruangan" autocomplete="off" spellcheck="false">' +
           '<span class="bon-print-flag noprint" id="printFlag' + b + '" hidden></span>' + '</div>' +
       '</div>' +
       '<table class="t"><colgroup><col style="width:9mm"><col style="width:35mm"><col style="width:67mm"><col style="width:17mm"><col style="width:18mm"><col style="width:45mm"></colgroup>' +
@@ -592,7 +607,9 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       '<div class="ft"><div>Mengetahui / Menyetujui<br>Pengelola Barang<div class="sp"></div>' +
         '<div class="nm">' + f("pengelola", "", "") + '</div>' +
         '<div class="nip"><span class="p">NIP.&nbsp;</span>' + f("nip", "", "") + '</div></div>' +
-      '<div>Pemohon</div></div>' +
+      '<div>Pemohon<div class="sp"></div>' +
+        '<div class="nm"><input class="in" list="dlPemohon" data-k="pemohon" placeholder="pilih / ketik nama pemohon" autocomplete="off" spellcheck="false"></div>' +
+        '<div class="nip"><span class="p">NIP.&nbsp;</span>' + f("nipPemohon", "", "") + '</div></div></div>' +
       '</section>';
   }
   $("#sheet").innerHTML = bonHTML(0) + '<div class="cut"></div>' + bonHTML(1);
@@ -680,6 +697,40 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       o.label = [c.kode, c.satuan, tracked(c) ? "saldo " + c.saldo : ""].filter(Boolean).join(" · ");
       dl.appendChild(o);
     });
+
+    var dlR = $("#dlRuangan");
+    if (dlR) {
+      dlR.innerHTML = "";
+      var roomSet = {};
+      rooms.forEach(function (r) { var s = String(r || "").trim(); if (s) roomSet[s] = true; });
+      applicants.forEach(function (a) { var s = String(a && a.ruangan ? a.ruangan : "").trim(); if (s) roomSet[s] = true; });
+      history.forEach(function (h) { var s = String(h && h.data && h.data.ruangan ? h.data.ruangan : "").trim(); if (s) roomSet[s] = true; });
+      Object.keys(roomSet).sort(function (a, b) { return a.localeCompare(b, "id"); }).forEach(function (r) {
+        var o = document.createElement("option");
+        o.value = r;
+        dlR.appendChild(o);
+      });
+    }
+
+    var dlP = $("#dlPemohon");
+    if (dlP) {
+      dlP.innerHTML = "";
+      applicants.slice().sort(function (a, b) { return String(a.nama || "").localeCompare(String(b.nama || ""), "id"); }).forEach(function (a) {
+        if (!a || !a.nama) return;
+        var o = document.createElement("option");
+        o.value = a.nama;
+        var lbl = [a.nip ? "NIP. " + a.nip : "", a.ruangan || ""].filter(Boolean).join(" · ");
+        if (lbl) o.label = lbl;
+        dlP.appendChild(o);
+      });
+    }
+  }
+  function findApplicant(nama) {
+    var n = String(nama || "").trim().toLowerCase();
+    for (var i = 0; i < applicants.length; i++) {
+      if (String(applicants[i].nama || "").trim().toLowerCase() === n) return applicants[i];
+    }
+    return null;
   }
   function findCat(nama) {
     var n = nama.trim().toLowerCase();
@@ -761,10 +812,27 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
 
   /* ---------- event bon ---------- */
   var sheet = $("#sheet");
+  function applyApplicantDefaults(b, ap) {
+    if (!ap || b < 0) return;
+    if (ap.nip !== undefined) {
+      page.bons[b].nipPemohon = ap.nip;
+      var nipEl = document.querySelector('#bon' + b + ' [data-k="nipPemohon"]');
+      if (nipEl) nipEl.value = ap.nip;
+    }
+    if (ap.ruangan !== undefined && String(ap.ruangan).trim() !== "") {
+      page.bons[b].ruangan = String(ap.ruangan).trim();
+      var roomEl = document.querySelector('#bon' + b + ' [data-k="ruangan"]');
+      if (roomEl) roomEl.value = page.bons[b].ruangan;
+    }
+  }
   sheet.addEventListener("input", function (e) {
     var k = e.target.dataset && e.target.dataset.k, b = bonOf(e.target);
     if (!k || b < 0) return;
-    setVal(b, k, e.target.value); mirror(); persist();
+    setVal(b, k, e.target.value);
+    if (k === "pemohon") {
+      applyApplicantDefaults(b, findApplicant(e.target.value));
+    }
+    mirror(); persist();
   });
   sheet.addEventListener("change", function (e) {
     var k = e.target.dataset && e.target.dataset.k, b = bonOf(e.target);
@@ -772,6 +840,14 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       var v = e.target.value; if (!v || b < 0) return;
       page.bons[b].tanggal = formatTanggalID(v);
       fillInputs(); persist(); return;
+    }
+    if (k === "pemohon" && b >= 0) {
+      var ap = findApplicant(e.target.value);
+      if (ap) {
+        applyApplicantDefaults(b, ap);
+        fillInputs(); persist();
+      }
+      return;
     }
     if (!k || k.indexOf("row") !== 0 || b < 0) return;
     var q = k.slice(3).split(".");
@@ -853,7 +929,9 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       '<div class="ft"><div>Mengetahui / Menyetujui<br>Pengelola Barang<div class="sp"></div>' +
         '<div class="nm"><div class="out">' + escHTML(o.pengelola) + '</div></div>' +
         '<div class="nip"><span class="p">NIP.&nbsp;</span><div class="out">' + escHTML(o.nip) + '</div></div></div>' +
-      '<div>Pemohon</div></div>' +
+      '<div>Pemohon<div class="sp"></div>' +
+        '<div class="nm"><div class="out">' + escHTML(o.pemohon || "") + '</div></div>' +
+        '<div class="nip"><span class="p">NIP.&nbsp;</span><div class="out">' + escHTML(o.nipPemohon || "") + '</div></div></div></div>' +
       '</section>';
   }
   function getUniqueAllBons() {
