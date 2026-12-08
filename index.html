@@ -313,25 +313,51 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
   }
 
   function mergeCatalogs(localCat, cloudCat) {
+    function catKey(c) {
+    return String(c && c.nama ? c.nama : "").trim().toLowerCase();
+  }
+  function dedupeCatalog(list) {
     var map = {};
-    (cloudCat || []).forEach(function (c) {
-      if (!c || !c.nama) return;
-      var k = (c.kode && c.kode.trim()) ? ("K:" + c.kode.trim()) : ("N:" + c.nama.trim().toLowerCase());
-      map[k] = clone(c);
-    });
-    (localCat || []).forEach(function (c) {
-      if (!c || !c.nama) return;
-      var k = (c.kode && c.kode.trim()) ? ("K:" + c.kode.trim()) : ("N:" + c.nama.trim().toLowerCase());
+    (list || []).forEach(function (c) {
+      var k = catKey(c);
+      if (!k) return;
       if (!map[k]) {
         map[k] = clone(c);
       } else {
-        // Pertahankan perubahan lokal yang memiliki nilai terbaru
-        if (c.kode) map[k].kode = c.kode;
-        if (c.satuan) map[k].satuan = c.satuan;
-        if (c.saldo !== "" && c.saldo != null) map[k].saldo = c.saldo;
+        if (c.kode !== undefined && c.kode !== "") map[k].kode = c.kode;
+        if (c.satuan !== undefined && c.satuan !== "") map[k].satuan = c.satuan;
+        if (c.saldo !== undefined && c.saldo !== "" && c.saldo != null) map[k].saldo = c.saldo;
+        if ((c.updatedAt || 0) > (map[k].updatedAt || 0)) map[k].updatedAt = c.updatedAt;
       }
     });
     return Object.keys(map).map(function (k) { return map[k]; });
+  }
+  function mergeCatalogs(localCat, cloudCat, delMap) {
+    var map = {}, dMap = delMap || {};
+    (cloudCat || []).forEach(function (c) {
+      var k = catKey(c);
+      if (!k) return;
+      if (dMap[k] && dMap[k] >= (c.updatedAt || 0)) return;
+      map[k] = clone(c);
+    });
+    (localCat || []).forEach(function (c) {
+      var k = catKey(c);
+      if (!k) return;
+      if (dMap[k] && dMap[k] >= (c.updatedAt || 0)) return;
+      if (!map[k]) {
+        map[k] = clone(c);
+      } else {
+        if ((c.updatedAt || 0) >= (map[k].updatedAt || 0)) {
+          map[k] = clone(c);
+        } else {
+          if (c.kode !== undefined && c.kode !== "") map[k].kode = c.kode;
+          if (c.satuan !== undefined && c.satuan !== "") map[k].satuan = c.satuan;
+          if (c.saldo !== undefined && c.saldo !== "" && c.saldo != null) map[k].saldo = c.saldo;
+        }
+      }
+    });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
   }
 
   function setSyncUI(text, isErr) {
@@ -358,11 +384,13 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
   }
 
   function buildSyncPayload() {
+    var cleanCat = dedupeCatalog(catalog.filter(function (c) { return c && c.nama && c.nama.trim(); }));
     return JSON.stringify({
       action: "mergeSync",
-      catalog: catalog,
+      catalog: cleanCat,
       history: history,
       deletedNos: deletedNos,
+      deletedCatNames: deletedCatNames,
       catResetAt: catResetAt
     });
   }
@@ -449,8 +477,8 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
           try { localStorage.setItem(K.cat, JSON.stringify(catalog)); } catch (e) {}
         } else if (catResetAt > cloudCatReset) {
           hadLocalOnly = true;
-        } else if (Array.isArray(res.catalog) && res.catalog.length > 0) {
-          catalog = mergeCatalogs(catalog, res.catalog);
+        } else if (Array.isArray(res.catalog)) {
+          catalog = mergeCatalogs(catalog, res.catalog, deletedCatNames);
           try { localStorage.setItem(K.cat, JSON.stringify(catalog)); } catch (e) {}
         }
         if (Array.isArray(res.history)) {
@@ -1084,20 +1112,93 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
         var td = document.createElement("td"), inp = document.createElement("input");
         inp.value = c[fld] == null ? "" : c[fld]; inp.setAttribute("aria-label", fld);
         if (fld === "saldo") { inp.inputMode = "decimal"; inp.style.textAlign = "right"; }
-        inp.oninput = function () { c[fld] = inp.value; store(K.cat, catalog); rebuildList(); mirror(); };
+        inp.oninput = function () {
+          c[fld] = inp.value;
+          c.updatedAt = Date.now();
+          var kNow = catKey(c);
+          if (kNow && deletedCatNames[kNow]) {
+            delete deletedCatNames[kNow];
+            try { localStorage.setItem(K.catDel, JSON.stringify(deletedCatNames)); } catch (e) {}
+          }
+          store(K.cat, catalog, true);
+          rebuildList();
+          mirror();
+        };
         td.appendChild(inp); tr.appendChild(td);
       });
       var td = document.createElement("td"), del = document.createElement("button");
       del.textContent = "Hapus"; del.className = "danger";
       del.onclick = function () {
-        if (!confirm("Hapus \"" + c.nama + "\" dari daftar barang?")) return;
-        catalog = catalog.filter(function (x) { return x !== c; }); store(K.cat, catalog); rebuildList(); renderCat(false); mirror();
+        if (!confirm("Hapus \"" + (c.nama || "baris kosong ini") + "\" dari daftar barang?")) return;
+        var kDel = catKey(c);
+        if (kDel) {
+          deletedCatNames[kDel] = Date.now();
+          try { localStorage.setItem(K.catDel, JSON.stringify(deletedCatNames)); } catch (e) {}
+        }
+        catalog = catalog.filter(function (x) { return x !== c; });
+        store(K.cat, catalog);
+        rebuildList();
+        renderCat(false);
+        mirror();
       };
       td.appendChild(del); tr.appendChild(td); body.appendChild(tr);
     });
     $("#catCount").textContent = shown + " dari " + catalog.length + " barang";
     if (!shown) body.innerHTML = '<tr><td colspan="5" class="empty">Tidak ada barang yang cocok.</td></tr>';
   }
+  $("#btnCat").onclick = function () {
+    catFilter = ""; $("#catSearch").value = ""; $("#optKurangi").checked = !!opt.kurangi;
+    catalog = dedupeCatalog(catalog);
+    renderCat(true); $("#dlgCat").showModal();
+  };
+  $("#catSearch").oninput = function (e) { catFilter = e.target.value; renderCat(false); };
+  $("#optKurangi").onchange = function (e) { opt.kurangi = e.target.checked; store("bonatk.opt", opt); mirror(); };
+  $("#btnCatAdd").onclick = function () {
+    catFilter = ""; $("#catSearch").value = "";
+    catalog.unshift({ nama: "", kode: "", satuan: "", saldo: "", updatedAt: Date.now() });
+    renderCat(false);
+    var first = $("#catBody").querySelector("input"); if (first) first.focus();
+  };
+  $("#btnCatClearAll").onclick = function () {
+    if (!catalog.length) {
+      toast("Daftar barang sudah kosong.");
+      return;
+    }
+    var ok = confirm(
+      "HAPUS SEMUA MASTER BARANG?\n\n" +
+      "Seluruh " + catalog.length + " barang di daftar ini dan di tab Master_Barang Google Sheets akan dihapus permanen.\n" +
+      "(Riwayat bon yang sudah tersimpan tidak ikut terhapus).\n\nLanjutkan?"
+    );
+    if (!ok) return;
+    catalog = [];
+    deletedCatNames = {};
+    catResetAt = Date.now();
+    try {
+      localStorage.setItem(K.cat, "[]");
+      localStorage.setItem(K.catDel, "{}");
+      localStorage.setItem(K.catReset, JSON.stringify(catResetAt));
+      localStorage.setItem("bonatk.seed1", "true");
+    } catch (e) {}
+    rebuildList();
+    renderCat(false);
+    mirror();
+    scheduleCloudPush(true);
+    toast("Semua master barang berhasil dihapus.");
+  };
+  document.querySelectorAll("[data-close]").forEach(function (b) {
+    b.onclick = function () {
+      var dlg = b.closest("dialog");
+      var wasCat = dlg && dlg.id === "dlgCat";
+      dlg.close();
+      if (wasCat) {
+        catalog = dedupeCatalog(catalog.filter(function (c) { return c.nama && c.nama.trim(); }));
+        store(K.cat, catalog);
+        rebuildList();
+        mirror();
+      }
+    };
+  });
+  
   $("#btnCat").onclick = function () {
     catFilter = ""; $("#catSearch").value = ""; $("#optKurangi").checked = !!opt.kurangi;
     renderCat(true); $("#dlgCat").showModal();
