@@ -1140,12 +1140,28 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       });
       var d = document.createElement("button"); d.textContent = "Hapus"; d.className = "danger";
       d.onclick = function () {
-        if (!confirm("Hapus bon No. " + h.no + " dari riwayat? Saldo barang pada bon ini dikembalikan.")) return;
-        restoreStock(h.data);
-        deletedNos[String(h.no).trim()] = Date.now();
-        try { localStorage.setItem(K.del, JSON.stringify(deletedNos)); } catch (e) {}
-        history = history.filter(function (x) { return x !== h; }); store(K.hist, history); renderHist();
-      };
+  if (!confirm("Hapus bon No. " + h.no + " dari riwayat? Saldo barang pada bon ini dikembalikan.")) return;
+  restoreStock(h.data);
+  var kDel = String(h.no).trim();
+  deletedNos[kDel] = Date.now();
+  try { localStorage.setItem(K.del, JSON.stringify(deletedNos)); } catch (e) {}
+  history = history.filter(function (x) { return x !== h; });
+  store(K.hist, history);
+
+  // Kosongkan bon di layar aktif jika nomornya sama dengan yang baru dihapus
+  var prev = page.bons[0];
+  var used = page.bons.filter(function (b) { return String(b.no).trim() !== kDel; }).map(function (b) { return b.no; });
+  page.bons.forEach(function (b, idx) {
+    if (String(b.no).trim() === kDel) {
+      var newNo = nextNo(used);
+      used.push(newNo);
+      page.bons[idx] = blank(prev, newNo);
+    }
+  });
+  fillInputs();
+  persist();
+  renderHist();
+};
       act.appendChild(d); div.appendChild(info); div.appendChild(act); box.appendChild(div);
     });
   }
