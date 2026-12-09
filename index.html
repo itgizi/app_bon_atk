@@ -241,6 +241,25 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
   </div>
 </dialog>
 
+<dialog id="dlgConfirmPrint" style="width:min(480px, calc(100vw - 24px))">
+  <div class="dh" style="border-bottom-color:rgba(245,158,11,.35)">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;background:#fef3c7;color:#b45309;font-size:16px">⚠️</span>
+      <h2 style="margin:0;font-size:15.5px">Konfirmasi Cetak Ulang</h2>
+    </div>
+    <button type="button" id="btnCancelReprint">Tutup</button>
+  </div>
+  <div class="db">
+    <p id="reprintSummary" class="hint" style="color:var(--fg);font-size:13.5px;margin-bottom:10px"></p>
+    <div id="reprintList" style="display:flex;flex-direction:column;gap:6px;max-height:36vh;overflow-y:auto;margin-bottom:12px"></div>
+    <p class="hint" style="margin:0">Pastikan pencetakan ulang memang diperlukan agar tidak terjadi penggandaan dokumen fisik.</p>
+  </div>
+  <div class="df" style="justify-content:flex-end">
+    <button type="button" id="btnAbortReprint">Batal</button>
+    <button type="button" id="btnProceedReprint" style="background:#d97706;border-color:#d97706;color:#fff;font-weight:600">Tetap Cetak Ulang</button>
+  </div>
+</dialog>
+
 <dialog id="dlgCat">
   <div class="dh"><h2>Daftar barang ATK</h2><button data-close>Tutup</button></div>
   <div class="db">
@@ -1057,31 +1076,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
     renderPrintDialog();
   };
 
-  $("#btnExecPrint").onclick = function () {
-    var all = getUniqueAllBons();
-    var chosen = all.filter(function (item) { return !!selectedPrintNos[item.no]; });
-    if (!chosen.length) {
-      toast("Pilih minimal 1 bon untuk dicetak.");
-      return;
-    }
-    // Urutkan berdasarkan nomor bon secara menaik agar rapi saat dicetak
-    chosen.sort(function (a, b) { return String(a.no).localeCompare(String(b.no), "id", { numeric: true }); });
-
-    // Validasi: cek apakah ada bon yang sudah pernah dicetak sebelumnya
-    var already = chosen.filter(function (item) { return !!isBonPrinted(item.no, item.data); });
-    if (already.length > 0) {
-      var daftar = already.map(function (item) {
-        return "- Bon No. " + item.no + " (" + (item.data.ruangan || "Tanpa ruangan") + ", dicetak " + fmtWaktu(isBonPrinted(item.no, item.data)) + ")";
-      }).join("\\n");
-      var ok = confirm(
-        "PERINGATAN VALIDASI CETAK!\\n\\n" +
-        already.length + " dari " + chosen.length + " bon yang dipilih SUDAH PERNAH DICETAK sebelumnya:\\n" +
-        daftar + "\\n\\nApakah Anda yakin tetap ingin mencetak ulang bon tersebut?"
-      );
-      if (!ok) return;
-    }
-
-    // Susun layout cetak F4 (maksimal 2 bon per lembar kertas F4, tanpa duplikat)
+  function runBatchPrint(chosen) {
     var batchEl = $("#printBatch");
     var htmlSheets = "";
     for (var i = 0; i < chosen.length; i += 2) {
@@ -1103,6 +1098,49 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       markBonsAsPrinted(printedNos);
       toast(printedNos.length + " bon ditandai sudah dicetak & tersinkron.");
     }, 300);
+  }
+
+  var pendingReprintChosen = null;
+  $("#btnAbortReprint").onclick = $("#btnCancelReprint").onclick = function () {
+    pendingReprintChosen = null;
+    $("#dlgConfirmPrint").close();
+  };
+  $("#btnProceedReprint").onclick = function () {
+    var list = pendingReprintChosen;
+    pendingReprintChosen = null;
+    $("#dlgConfirmPrint").close();
+    if (list && list.length) runBatchPrint(list);
+  };
+
+  $("#btnExecPrint").onclick = function () {
+    var all = getUniqueAllBons();
+    var chosen = all.filter(function (item) { return !!selectedPrintNos[item.no]; });
+    if (!chosen.length) {
+      toast("Pilih minimal 1 bon untuk dicetak.");
+      return;
+    }
+    chosen.sort(function (a, b) { return String(a.no).localeCompare(String(b.no), "id", { numeric: true }); });
+
+    var already = chosen.filter(function (item) { return !!isBonPrinted(item.no, item.data); });
+    if (already.length > 0) {
+      pendingReprintChosen = chosen;
+      $("#reprintSummary").innerHTML =
+        "<b>" + already.length + " dari " + chosen.length + " bon</b> yang dipilih sudah pernah dicetak sebelumnya:";
+      var listEl = $("#reprintList");
+      listEl.innerHTML = "";
+      already.forEach(function (item) {
+        var row = document.createElement("div");
+        row.style.cssText = "padding:8px 10px;border-radius:7px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.1);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px";
+        row.innerHTML =
+          '<div><b>Bon No. ' + escHTML(item.no) + '</b> · ' + escHTML(item.data.ruangan || "Tanpa ruangan") + '</div>' +
+          '<span style="font-size:11.5px;color:#d97706;font-weight:600;white-space:nowrap">' + escHTML(fmtWaktu(isBonPrinted(item.no, item.data))) + '</span>';
+        listEl.appendChild(row);
+      });
+      $("#dlgConfirmPrint").showModal();
+      return;
+    }
+
+    runBatchPrint(chosen);
   };
 
   window.addEventListener("beforeprint", function () {
