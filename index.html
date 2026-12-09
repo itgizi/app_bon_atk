@@ -1164,7 +1164,7 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
       badge.className = "badge-print " + (pts ? "yes" : "no");
       badge.textContent = pts ? ("Sudah dicetak · " + fmtWaktu(pts)) : "Belum dicetak";
       b.appendChild(badge);
-      var s = document.createElement("small"); s.textContent = (h.data.ruangan || "Ruangan belum diisi") + " · " + n + " barang";
+      var s = document.createElement("small"); s.textContent = (h.data.ruangan || "Ruangan belum diisi") + " · " + (h.data.pemohon || "Pemohon belum diisi") + n + " barang";
       info.appendChild(b); info.appendChild(s);
       var act = document.createElement("div"); act.style.display = "flex"; act.style.gap = "6px"; act.style.flexWrap = "wrap";
       [["Atas", 0], ["Bawah", 1]].forEach(function (sl) {
