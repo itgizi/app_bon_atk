@@ -1090,14 +1090,17 @@ table.cat input { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px;
     isBatchPrintMode = true;
     document.body.classList.add("batch-printing");
     var printedNos = chosen.map(function (c) { return c.no; });
-    window.print();
+     // Beri jeda 150ms agar browser selesai men-decode gambar logo Base64 sebelum dialog cetak muncul
     setTimeout(function () {
-      document.body.classList.remove("batch-printing");
-      batchEl.innerHTML = "";
-      isBatchPrintMode = false;
-      markBonsAsPrinted(printedNos);
-      toast(printedNos.length + " bon ditandai sudah dicetak & tersinkron.");
-    }, 300);
+      window.print();
+      setTimeout(function () {
+        document.body.classList.remove("batch-printing");
+        batchEl.innerHTML = "";
+        isBatchPrintMode = false;
+        markBonsAsPrinted(printedNos);
+        toast(printedNos.length + " bon ditandai sudah dicetak & tersinkron.");
+      }, 300);
+    }, 150);
   }
 
   var pendingReprintChosen = null;
